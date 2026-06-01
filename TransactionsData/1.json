@@ -1,0 +1,18 @@
+{
+    "transactions": [
+        {
+            "ID": 1,
+            "amount": 1000.0,
+            "comment": "машина",
+            "date": 1779613626,
+            "operation": true
+        },
+        {
+            "ID": 2,
+            "amount": 400.0,
+            "comment": "масло",
+            "date": 1779181626,
+            "operation": false
+        }
+    ]
+}

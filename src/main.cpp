@@ -1,412 +1,245 @@
-#include <glad/glad.h>
-#include <GLFW/glfw3.h>
-#include "imgui.h"
-#include "imgui_impl_glfw.h"
-#include "imgui_impl_opengl3.h"
-#include <iostream>
-#include <vector>
-#include <string>
-#include <ctime>
-#include <sstream>
-#include <iomanip>
-#include <print>
-#include <cstdlib>
-#include <nlohmann/json.hpp>
+#include "GUITransaction.h"
+#include <format>
+#include <chrono>
+#include <fstream>
+#include "portable-file-dialogs.h"
 
-using json = nlohmann::json;
 
-struct CarTableRow {
-    char name[128] = "Новый объект";
+void test_date() {
+    std::chrono::day day_1(5);
+    std::chrono::day day_2(4);
+
+    if (day_1 > day_2) std::cout << "day_1 > day_2" << std::endl;
+    else if (day_1 < day_2) std::cout << "day_1 < day_2" << std::endl;
+    else std::cout << "They are equal!" << std::endl;
     
-    float spent = 0.0f;
-    float invested = 0.0f;
-    float earned = 0.0f;
-};
-
-struct Transaction {
-    char comment[128] = "";
-    float amount = 0.0f;
-    bool type; // income/spend
-    std::time_t date; // date
-
-    Transaction(float _amount, bool _type, const char* _comment) {
-        amount = _amount;
-        type = _type;
-        date = std::time(nullptr);
-        strncpy_s(comment, _comment, sizeof(comment));
-    }
-
-    std::string GetFormattedDate() {
-        std::tm bt;
-        localtime_s(&bt, &date); 
-        
-        std::ostringstream oss;
-        oss << std::put_time(&bt, "%d.%m.%Y %H:%M");
-        return oss.str();
-    }
-
-    void from_json(const json& j) {
-        j.at("date").get_to(date);
-        j.at("category") == "income" ? type = true : type = false;
-        j.at("amount").get_to(amount);
-        j.at("comment").get_to(comment);
-    }
-
-    json to_json() {
-        json j = json{{"date", date}, {"category", (type ? "income" : "expense")}, {"amount", amount}, {"comment", comment}};
-        return j;
-    }
-};
-
-void setupCustomStyle() {
-    ImGui::StyleColorsDark();
-    ImGuiStyle& style = ImGui::GetStyle();
-    style.WindowRounding = 8.0f;
-    style.FrameRounding = 4.0f;
-    style.CellPadding = ImVec2(10, 5);
-    style.FramePadding = ImVec2(10.0f, 7.0f);
+    std::vector<std::chrono::day> day_list;
 }
 
-bool inputFloatPlaceholder(const char* id, const char* hint, float* v) {
-    char buf[32];
-    
-    if (*v == 0.0f) {
-        buf[0] = '\0';
-    } else {
-        snprintf(buf, sizeof(buf), "%.0f", *v);
-    }
-
-    if (ImGui::InputTextWithHint(id, hint, buf, sizeof(buf), ImGuiInputTextFlags_CharsDecimal)) {
-        
-        if (buf[0] == '\0' || (buf[0] == '-' && buf[1] == '\0') || (buf[0] == '+' && buf[1] == '\0')) {
-            *v = 0.0f; 
-            return true;
-        }
-
-        *v = (float)atof(buf);
-        return true;
-    }
-    return false;
+void create_date_1() {
+    std::tm day_1 {
+        0,
+        0,
+        0,
+        32,
+        02,
+        2026 - 1900,
+    };
+    std::cout << std::chrono::system_clock::from_time_t(std::mktime(&day_1)) << std::endl; 
 }
 
-void showCarsCalculator(std::vector<CarTableRow>& rows) {
-    static ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_Resizable | ImGuiTableFlags_Reorderable;
-        
-        if (ImGui::BeginTable("CarSalesTable", 5, flags)) {
-            ImGui::TableSetupColumn("НАЗВАНИЕ");
-            ImGui::TableSetupColumn("ПОТРАЧЕНО");
-            ImGui::TableSetupColumn("ВЛОЖЕНО");
-            ImGui::TableSetupColumn("ЗАРАБОТАНО");
-            ImGui::TableSetupColumn("ВЫХЛОП (ПРИБЫЛЬ)");
-            ImGui::TableHeadersRow();
+void create_date_2(){
+    using namespace std::chrono;
+    std::vector<year_month_day> dates = {
+        2026y / April / 10,
+        2026y / April / 15,
+        2026y / April / 26,
+        2026y / April / 5,
+        2026y / April / 20
+    };
 
-            for (int i = 0; i < rows.size(); i++) {
-                ImGui::TableNextRow();
-                CarTableRow& row = rows[i];
+    std::sort(dates.begin(), dates.end());
 
-                // Столбец 1: Название
-                ImGui::TableSetColumnIndex(0);
-                ImGui::PushItemWidth(-FLT_MIN);
-                ImGui::InputText(("##name" + std::to_string(i)).c_str(), row.name, IM_ARRAYSIZE(row.name));
+    for (const auto& d : dates) {
+        std::cout << std::format("{:%d %B %Y}\n", d);
+    }
 
-                // Столбец 2: Потрачено
-                ImGui::TableSetColumnIndex(1);
-                ImGui::InputFloat(("##spent" + std::to_string(i)).c_str(), &row.spent, 0, 0, "%.2f");
+    std::vector<std::chrono::system_clock::time_point> time_points;
+    for (auto &date : dates) {
+        time_points.push_back(sys_days(date));
+    }
 
-                // Столбец 3: Вложено
-                ImGui::TableSetColumnIndex(2);
-                ImGui::InputFloat(("##inv" + std::to_string(i)).c_str(), &row.invested, 0, 0, "%.2f");
-
-                // Столбец 4: Заработано
-                ImGui::TableSetColumnIndex(3);
-                ImGui::InputFloat(("##earn" + std::to_string(i)).c_str(), &row.earned, 0, 0, "%.2f");
-
-                // Столбец 5: Выхлоп (Расчет)
-                ImGui::TableSetColumnIndex(4);
-                float profit = row.earned - (row.spent + row.invested);
-                
-                // Красим текст в зависимости от прибыли
-                if (profit > 0) 
-                    ImGui::TextColored(ImVec4(0.2f, 1.0f, 0.2f, 1.0f), "+%.2f", profit);
-                else if (profit < 0) 
-                    ImGui::TextColored(ImVec4(1.0f, 0.2f, 0.2f, 1.0f), "%.2f", profit);
-                else 
-                    ImGui::Text("0.00");
-
-                ImGui::PopItemWidth();
-            }
-            
-            ImGui::EndTable();
-        }
-        if (ImGui::Button("Добавить строку")) {
-            rows.push_back(CarTableRow());
-        }
-        ImGui::SameLine();
-        if (ImGui::Button("Очистить всё")) {
-            rows.clear();
-            rows.push_back(CarTableRow());
-        }
-}
-
-void drawStatBadge(const char* unique_id, const char* label, float value, ImVec4 bgColor) {
-    ImDrawList* draw_list = ImGui::GetWindowDrawList();
-    
-    char buf[64];
-    if (value >= 0) snprintf(buf, sizeof(buf), "$ %.0f", value);
-    else snprintf(buf, sizeof(buf), "$ -%.0f", std::abs(value));
-
-    ImVec2 textSize = ImGui::CalcTextSize(buf);
-    float h_pad = 12.0f; 
-    float v_pad = 6.0f;
-    ImVec2 badgeSize = ImVec2(textSize.x + h_pad * 2, textSize.y + v_pad * 2);
-
-    ImVec2 pos = ImGui::GetCursorScreenPos();
-
-    ImGui::Dummy(badgeSize);
-
-    draw_list->AddRectFilled(pos, {pos.x + badgeSize.x, pos.y + badgeSize.y}, 
-                             ImGui::ColorConvertFloat4ToU32(bgColor), 6.0f);
-    
-    draw_list->AddText({pos.x + h_pad, pos.y + v_pad}, IM_COL32(255, 255, 255, 255), buf);
-
-    if (ImGui::IsItemHovered()) {
-        ImGui::BeginTooltip();
-        ImGui::Text("%s", label);
-        ImGui::EndTooltip();
+    for (auto &tp : time_points) {
+        std::cout << tp << std::endl;
     }
 }
 
-void showCarCalculator() {
-    static std::vector<Transaction> transactions;
-    static float inputAmount = 0.0f;
-    static char inputComment[128] = "";
-    static char searchText[128] = "";
-
-    float totalIncome = 0;
-    float totalSpend = 0;
-    for (const auto& t : transactions) {
-        if (t.type) totalIncome += t.amount;
-        else totalSpend += t.amount;
-    }
-    float netBalance = totalIncome - totalSpend;
-
-    ImGui::BeginChild("CarCalc", ImVec2(0, 0), true);
-
-    ImGui::Columns(2, "InputColumns", false);
-    ImGui::SetColumnWidth(0, 600);
-
-    ImGui::PushItemWidth(100);
-    // ImGui::InputFloat("##amount", &inputAmount, 0, 0, "%.0f");
-    inputFloatPlaceholder("##amount", "0", &inputAmount);
-    ImGui::SameLine();
-    ImGui::PushItemWidth(250);
-    ImGui::InputTextWithHint("##comm", "Комментарий", inputComment, IM_ARRAYSIZE(inputComment));
-    ImGui::SameLine();
+// void only_week_ago() {
+//     using namespace std::chrono;
     
-    // Plus button
-    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.26f, 0.59f, 0.16f, 1.0f)); 
-    if (ImGui::Button("+##add", ImVec2(100, 30))) {
-        if (inputAmount != 0) {
-            transactions.emplace_back(inputAmount, true, inputComment);
-            inputAmount = 0.0f;
-            inputComment[0] = '\0';
-        }
-    }
-    ImGui::PopStyleColor();
-    // Minus button
-    ImGui::SameLine();
-    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.56f, 0.24f, 0.24f, 1.0f)); 
-    if (ImGui::Button("-##spend", ImVec2(100, 30))) {
-        if (inputAmount != 0) {
-            transactions.emplace_back(inputAmount, false, inputComment);
-            inputAmount = 0.0f;
-            inputComment[0] = '\0';
-        }
-    }
-    ImGui::PopStyleColor();
-    ImGui::NextColumn();
-    // SEARCH
-    ImGui::PushItemWidth(-1);
-    ImGui::InputTextWithHint("##search", "Поиск...", searchText, IM_ARRAYSIZE(searchText));
-    ImGui::PopItemWidth();
-    ImGui::Columns(1);
-
-    ImGui::Spacing();
-    ImGui::Separator();
-    ImGui::Spacing();
-
-    // STATS
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 5.0f);
+//     // Создаем вектор дат
+//     std::vector<year_month_day> dates = {
+//         2026y / April / 10,
+//         2026y / April / 15,
+//         2026y / April / 26,
+//         2026y / April / 5,
+//         2026y / April / 20,
+//         2026y / April / 12,
+//         2026y / April / 8
+//     };
     
-    drawStatBadge("##inc", "ДОХОД", totalIncome, ImVec4(0.27f, 0.44f, 0.22f, 1.0f));
-    ImGui::SameLine();
-    drawStatBadge("##exp", "ТРАТЫ", totalSpend, ImVec4(0.56f, 0.24f, 0.24f, 1.0f));
-    ImGui::SameLine();
-    drawStatBadge("##net", "ПРИБЫЛЬ", netBalance, ImVec4(0.24f, 0.51f, 0.25f, 1.0f));
-
-    ImGui::Spacing();
-    ImGui::Separator();
-    ImGui::Spacing();
+//     // Целевая дата (можно передать как параметр)
+//     year_month_day target_date = 2026y / April / 15; // например, 15 апреля 2026
     
-    ImGui::PopStyleVar();
+//     // Преобразуем целевую дату в time_point
+//     auto target_tp = sys_days(target_date);
+    
+//     // Вычисляем дату неделю назад
+//     auto week_ago_tp = target_tp - days(7);
+    
+//     // Преобразуем обратно в year_month_day для наглядности
+//     year_month_day week_ago_date = week_ago_tp;
+    
+//     std::cout << "Период: с " << std::format("{:%d.%m.%Y}", week_ago_date) 
+//               << " по " << std::format("{:%d.%m.%Y}", target_date) << "\n\n";
+    
+//     // Фильтруем даты за последнюю неделю
+//     std::vector<year_month_day> last_week_dates;
+    
+//     for (const auto& date : dates) {
+//         auto date_tp = sys_days(date);
+//         if (date_tp >= week_ago_tp && date_tp <= target_tp) {
+//             last_week_dates.push_back(date);
+//         }
+//     }
+    
+//     // Сортируем отфильтрованные даты
+//     std::sort(last_week_dates.begin(), last_week_dates.end());
+    
+//     // Выводим результат
+//     std::cout << "Даты за последнюю неделю (всего " << last_week_dates.size() << "):\n";
+//     for (const auto& d : last_week_dates) {
+//         std::cout << std::format("{:%d.%m.%Y} ({:%A})\n", d, d);
+//     }
+// }
 
-    ImGui::Spacing();
+// std::vector<year_month_day> get_last_week_from_now(
+//     const std::vector<year_month_day>& dates
+// ) {
+//     using namespace std::chrono;
+    
+//     // Получаем текущую дату
+//     auto now = system_clock::now();
+//     auto today = floor<days>(now);
+//     year_month_day current_date(today);
+    
+//     return get_last_week_dates(dates, current_date);
+//}
 
-    // TRANSACTIONS
-    if (ImGui::BeginTable("TransTable", 3, ImGuiTableFlags_NoBordersInBody)) {
-        ImGui::TableSetupColumn("Деньги", ImGuiTableColumnFlags_WidthFixed, 100.0f);
-        ImGui::TableSetupColumn("Комментарий", ImGuiTableColumnFlags_WidthStretch);
-        ImGui::TableSetupColumn("Дата", ImGuiTableColumnFlags_WidthFixed, 150.0f);
-        ImGui::TableHeadersRow();
+void test_notify()
+{
+    // Notification
+    pfd::notify("Important Notification",
+                "This is ' a message, pay \" attention \\ to it!",
+                pfd::icon::info);
 
-        for (int i = (int)transactions.size() - 1; i >= 0; i--) {
-            auto& t = transactions[i];
-
-            if (strlen(searchText) > 0 && strstr(t.comment, searchText) == nullptr)
-                continue;
-
-            ImGui::TableNextRow(ImGuiTableRowFlags_None, 30.0f);
-            
-            ImGui::TableSetColumnIndex(0);
-            ImVec4 color = t.type ? ImVec4(0.4f, 0.8f, 0.4f, 1.0f) : ImVec4(0.8f, 0.4f, 0.4f, 1.0f);
-            
-            ImVec2 p = ImGui::GetCursorScreenPos();
-            ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(p.x, p.y + 2), ImVec2(p.x + 3, p.y + 25), ImGui::ColorConvertFloat4ToU32(color), 10.0f);
-            
-            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 10);
-            ImGui::Text(t.type ? "$ %.0f" : "$ %.0f", t.amount);
-
-            ImGui::TableSetColumnIndex(1);
-            ImGui::TextUnformatted(t.comment);
-
-            ImGui::TableSetColumnIndex(2);
-            ImGui::TextDisabled("%s", t.GetFormattedDate().c_str());
-        }
-        ImGui::EndTable();
-    }
-
-    std::println("TRANSACTIONS JSONS:");
-    for (auto& trans : transactions) {
-        std::println("JSON: %s", trans.to_json().dump(4));
-    }
-
-    ImGui::EndChild();
 }
 
-GLFWwindow* initWindow(int width, int height, const char* name) {
-    if (!glfwInit()) {
-        std::println("Error. Failed to initialize GLFW.");
-        return nullptr;
-    }
-    
-    GLFWwindow* window = glfwCreateWindow(width, height, name, NULL, NULL);\
-    if (!window) {
-        std::println("Error. Failed to create window.");
-        return nullptr;
-    }
+void test_message()
+{
+    // Message box with nice message
+    auto m = pfd::message("Personal Message",
+                          "You are an amazing person, don’t let anyone make you think otherwise.",
+                          pfd::choice::yes_no_cancel,
+                          pfd::icon::warning);
 
-    glfwMakeContextCurrent(window);
-    glfwSwapInterval(1);
+    // Optional: do something while waiting for user action
+    for (int i = 0; i < 10 && !m.ready(10000); ++i)
+        std::cout << "Waited 1 second for user input...\n";
 
-    if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress)) {
-        std::println("Error. Failed to initialize GLAD.");
-        return nullptr;
-    }
-
-    return window;
-}
-
-void initIMGUI(GLFWwindow* window) {
-    IMGUI_CHECKVERSION();
-    ImGui::CreateContext();
-    ImGui_ImplGlfw_InitForOpenGL(window, true);
-    ImGui_ImplOpenGL3_Init("#version 130");
-    setupCustomStyle();
-
-    ImGuiIO& io = ImGui::GetIO();
-    ImFont* font = io.Fonts->AddFontFromFileTTF("C:\\Windows\\Fonts\\arial.ttf", 18.0f, NULL, io.Fonts->GetGlyphRangesCyrillic());
-
-    if (font == NULL) {
-        std::println("Failed to load font. The program will use the default font.");
-    }
-}
-
-void startFrame() {
-    ImGui_ImplOpenGL3_NewFrame();
-    ImGui_ImplGlfw_NewFrame();
-    ImGui::NewFrame();
-}
-
-void endFrame(GLFWwindow* window) {
-    ImGui::Render();
-    int display_w, display_h;
-    glfwGetFramebufferSize(window, &display_w, &display_h);
-    glViewport(0, 0, display_w, display_h);
-    glClearColor(0.1f, 0.1f, 0.12f, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT);
-    
-    ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-    glfwSwapBuffers(window);
-}
-
-void renderMainUI(GLFWwindow* window, std::vector<CarTableRow>& rows) {
-    ImGui::SetNextWindowPos(ImVec2(0, 0));
-    ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize);
-    ImGui::Begin("Spreadsheet", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove);
-
-    ImGui::Text("RP Calculator");
-    ImGui::Separator();
-    ImGui::Spacing();
-
-    if (ImGui::BeginTabBar("MainTabs")) 
+    // Do something according to the selected button
+    switch (m.result())
     {
-        // Car sells tab
-        if (ImGui::BeginTabItem("Калькульятор машин")) 
-        {
-            showCarCalculator();
-            ImGui::EndTabItem();
-        }
-        // Cars tab
-        if (ImGui::BeginTabItem("Продажа машин")) 
-        {
-            showCarsCalculator(rows);
-            ImGui::EndTabItem();
-        }
-        // Settings
-        if (ImGui::BeginTabItem("Настройки")) 
-        {
-            ImGui::Text("Версия: 1.0.0");
-            if (ImGui::Button("Выход")) glfwSetWindowShouldClose(window, true);
-            ImGui::EndTabItem();
-        }
-        ImGui::EndTabBar();
+        case pfd::button::yes: std::cout << "User agreed.\n"; break;
+        case pfd::button::no: std::cout << "User disagreed.\n"; break;
+        case pfd::button::cancel: std::cout << "User freaked out.\n"; break;
+        default: break; // Should not happen
     }
-    
-    ImGui::End();
+}
+
+void test_select_folder()
+{
+    // Directory selection
+    auto dir = pfd::select_folder("Select any directory", pfd::path::home()).result();
+    std::cout << "Selected dir: " << dir << "\n";
+}
+
+void test_open_file()
+{
+    // File open
+    auto f = pfd::open_file("Choose files to read", pfd::path::home(),
+                            { "Text Files (.txt .text)", "*.txt *.text",
+                              "All Files", "*" },
+                            pfd::opt::multiselect);
+    std::cout << "Selected files:";
+    for (auto const &name : f.result())
+        std::cout << " " + name;
+    std::cout << "\n";
+}
+
+void test_save_file()
+{
+    // File save
+    auto f = pfd::save_file("Choose file to save",
+                            pfd::path::home() + pfd::path::separator() + "readme.txt",
+                            { "Text Files (.txt .text)", "*.txt *.text" },
+                            pfd::opt::force_overwrite);
+    std::cout << "Selected file: " << f.result() << "\n";
+    std::ofstream of(f.result());
+}
+
+// Unused function that just tests the whole API
+void test_api()
+{
+    // pfd::settings
+    pfd::settings::verbose(true);
+    pfd::settings::rescan();
+
+    // pfd::notify
+    pfd::notify("", "");
+    pfd::notify("", "", pfd::icon::info);
+    pfd::notify("", "", pfd::icon::warning);
+    pfd::notify("", "", pfd::icon::error);
+    pfd::notify("", "", pfd::icon::question);
+
+    pfd::notify a("", "");
+    (void)a.ready();
+    (void)a.ready(42);
+
+    // pfd::message
+    pfd::message("", "");
+    pfd::message("", "", pfd::choice::ok);
+    pfd::message("", "", pfd::choice::ok_cancel);
+    pfd::message("", "", pfd::choice::yes_no);
+    pfd::message("", "", pfd::choice::yes_no_cancel);
+    pfd::message("", "", pfd::choice::retry_cancel);
+    pfd::message("", "", pfd::choice::abort_retry_ignore);
+    pfd::message("", "", pfd::choice::ok, pfd::icon::info);
+    pfd::message("", "", pfd::choice::ok, pfd::icon::warning);
+    pfd::message("", "", pfd::choice::ok, pfd::icon::error);
+    pfd::message("", "", pfd::choice::ok, pfd::icon::question);
+
+    pfd::message b("", "");
+    (void)b.ready();
+    (void)b.ready(42);
+    (void)b.result();
 }
 
 int main() {
-    GLFWwindow* window = initWindow(1280, 720, "RP Calculator v1.0");
-    if (!window) return 1;
     
-    initIMGUI(window);
+    GUITransaction gui(1280, 720, "RP Calculator v1.0");
+    gui.run();
+    //test_date();
+    //create_date_1();
+    //create_date_2();
+
+    //only_week_ago();
+
+
+    //test_notify();
+    //test_message();
+    //test_save_file();
+    // auto selection = pfd::open_file("File: ").result();
+    // if (!selection.empty())
+    // std::cout << "User selected file " << selection[0] << "\n";
+    //  std::ifstream infile(selection[0]);
+    // json j = json::parse(infile);
+    // std::cout << j.dump(4) << std::endl;
+
+
+
     
-    std::vector<CarTableRow> rows;
-    rows.push_back(CarTableRow());
 
-    while (!glfwWindowShouldClose(window)) {
-        glfwPollEvents();
 
-        startFrame();
-        renderMainUI(window, rows);
-        endFrame(window);
-    }
-
-    ImGui_ImplOpenGL3_Shutdown();
-    ImGui_ImplGlfw_Shutdown();
-    ImGui::DestroyContext();
-    glfwDestroyWindow(window);
-    glfwTerminate();
-
-    return 0;
+    
 }
