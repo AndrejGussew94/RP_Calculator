@@ -11,8 +11,78 @@
             "ID": 2,
             "amount": 400.0,
             "comment": "масло",
-            "date": 1779181626,
+            "date": 1716870982,
             "operation": false
+        },
+        {
+            "ID": 3,
+            "amount": 1999.0,
+            "comment": "",
+            "date": 1779570400,
+            "operation": true
+        },
+        {
+            "ID": 4,
+            "amount": 22000.0,
+            "comment": "",
+            "date": 1779570473,
+            "operation": true
+        },
+        {
+            "ID": 5,
+            "amount": 3000.0,
+            "comment": "444",
+            "date": 1779570475,
+            "operation": false
+        },
+        {
+            "ID": 6,
+            "amount": 3000.0,
+            "comment": "444",
+            "date": 100,
+            "operation": false
+        },
+        {
+            "ID": 7,
+            "amount": 3000.0,
+            "comment": "444",
+            "date": 0,
+            "operation": false
+        },
+        {
+            "ID": 8,
+            "amount": 3000.0,
+            "comment": "444",
+            "date": -10000,
+            "operation": false
+        },
+        {
+            "ID": 9,
+            "amount": 3000.0,
+            "comment": "444",
+            "date": -3875820019,
+            "operation": false
+        },
+        {
+            "ID": 10,
+            "amount": 400.0,
+            "comment": "сегодня",
+            "date": 1780329706,
+            "operation": true
+        },
+        {
+            "ID": 11,
+            "amount": 500.0,
+            "comment": "сегодня2",
+            "date": 1780330043,
+            "operation": false
+        },
+        {
+            "ID": 12,
+            "amount": 400.0,
+            "comment": "сегодня3",
+            "date": 1780330142,
+            "operation": true
         }
     ]
 }

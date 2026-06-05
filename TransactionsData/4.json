@@ -1,0 +1,39 @@
+{
+    "transactions": [
+        {
+            "ID": 1,
+            "amount": 500.0,
+            "comment": "",
+            "date": 1780336483,
+            "operation": true
+        },
+        {
+            "ID": 2,
+            "amount": 6000.0,
+            "comment": "",
+            "date": 1780336503,
+            "operation": true
+        },
+        {
+            "ID": 3,
+            "amount": 600.0,
+            "comment": "",
+            "date": 1780337083,
+            "operation": true
+        },
+        {
+            "ID": 4,
+            "amount": 500.0,
+            "comment": "",
+            "date": 1780672159,
+            "operation": true
+        },
+        {
+            "ID": 5,
+            "amount": 1000.0,
+            "comment": "",
+            "date": 1780672200,
+            "operation": true
+        }
+    ]
+}

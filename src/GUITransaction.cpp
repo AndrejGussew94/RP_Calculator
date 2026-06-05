@@ -19,14 +19,24 @@ GUITransaction::GUITransaction(int width, int height, const char* title)
     initWindow();
     initImGui(); 
     // add more logic to opened file (all scenario)
-    loadFromJson(opened_file);
+    std::ifstream last_file("opened_file.txt");
+    if (last_file.is_open()) {
+        std::getline(last_file, opened_file);
+        if (!opened_file.empty()) {
+            loadFromJson(opened_file);
+            m_is_new_file = false;
+            m_current_file_path = opened_file;
+        }
+    }
+    
     m_unsavedChanges = false; 
+    updateWindowTitle();
     glfwSetWindowCloseCallback(m_window, glfwCloseCallback);
 }
 
 GUITransaction::~GUITransaction() {
-    std::ofstream of("last_file.txt"); 
-    of << opened_file;
+    std::ofstream of("opened_file.txt"); 
+    of << m_current_file_path;  // Сохраняем путь к текущему файлу
     shutdown();
 }
 
@@ -140,6 +150,28 @@ void GUITransaction::endFrame() {
     glfwSwapBuffers(m_window);
 }
 
+void GUITransaction::updateWindowTitle() {
+    std::string title;
+    
+    if (m_unsavedChanges) {
+        title = "* RP Calculator";
+    } else {
+        title = "RP Calculator";
+    }
+    
+    // Добавляем имя файла, если он есть
+    if (!m_current_file_path.empty()) {
+        // Извлекаем только имя файла без пути
+        size_t lastSlash = m_current_file_path.find_last_of("/\\");
+        std::string fileName = (lastSlash != std::string::npos) 
+            ? m_current_file_path.substr(lastSlash + 1) 
+            : m_current_file_path;
+        title += " - " + fileName;
+    }
+    
+    glfwSetWindowTitle(m_window, title.c_str());
+}
+
 bool GUITransaction::isDateInRange(const std::chrono::system_clock::time_point& date,
     const std::chrono::system_clock::time_point& start,
     const std::chrono::system_clock::time_point& end) {
@@ -249,24 +281,34 @@ void GUITransaction::renderFilterButtons() {
     ImGui::PopStyleColor();
     ImGui::SameLine();
     
-    // Кнопка выбора периода
+    // Кнопка выбора периода с отображением выбранных дат
+    std::string buttonText = "ВЫБРАТЬ ПЕРИОД";
+    if (m_currentFilter == FILTER_CUSTOM_RANGE && m_customRange.active) {
+        std::string startStr = timePointToString(m_customRange.start);
+        std::string endStr = timePointToString(m_customRange.end);
+        buttonText = startStr + " / " + endStr;
+    }
+    
     ImGui::PushStyleColor(ImGuiCol_Button, getButtonColor(m_currentFilter == FILTER_CUSTOM_RANGE));
-    if (ImGui::Button("ВЫБРАТЬ ПЕРИОД", ImVec2(120, 30))) {
-        m_currentFilter = FILTER_CUSTOM_RANGE;
-        m_showDatePicker = true;
+    if (ImGui::Button(buttonText.c_str(), ImVec2(200, 30))) {
+        m_showDatePicker = !m_showDatePicker;
     }
     ImGui::PopStyleColor();
     
-    // Окно выбора дат
+    // Отдельное окно выбора дат, которое появляется рядом с кнопкой
     if (m_showDatePicker) {
-        ImGui::OpenPopup("Выбор периода");
+        // Получаем позицию кнопки
+        ImVec2 buttonPos = ImGui::GetItemRectMin();
+        ImVec2 buttonSize = ImGui::GetItemRectSize();
         
-        ImVec2 center = ImGui::GetMainViewport()->GetCenter();
-        ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+        // Устанавливаем позицию окна справа от кнопки
+        ImGui::SetNextWindowPos(ImVec2(buttonPos.x + buttonSize.x + 5, buttonPos.y), ImGuiCond_Always);
+        ImGui::SetNextWindowSize(ImVec2(330, 0));
         
-        if (ImGui::BeginPopupModal("Выбор периода", &m_showDatePicker, ImGuiWindowFlags_AlwaysAutoResize)) {
-            ImGui::Text("Выберите период:");
-            ImGui::Spacing();
+        // Создаем всплывающее окно
+        if (ImGui::Begin("##DatePicker", &m_showDatePicker, 
+            ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize | 
+            ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_AlwaysAutoResize)) {
             
             static char startDateBuf[32] = "";
             static char endDateBuf[32] = "";
@@ -278,43 +320,128 @@ void GUITransaction::renderFilterButtons() {
                 strcpy(startDateBuf, startStr.c_str());
                 strcpy(endDateBuf, endStr.c_str());
                 initialized = true;
+            } else if (!initialized) {
+                // Устанавливаем текущую дату как значение по умолчанию
+                auto now = std::chrono::system_clock::now();
+                std::string defaultDate = timePointToString(now);
+                strcpy(startDateBuf, defaultDate.c_str());
+                strcpy(endDateBuf, defaultDate.c_str());
+                initialized = true;
             }
             
-            ImGui::Text("Дата начала:");
-            ImGui::SameLine();
-            ImGui::InputText("##start_date", startDateBuf, sizeof(startDateBuf));
-            
-            ImGui::Text("Дата окончания:");
-            ImGui::SameLine();
-            ImGui::InputText("##end_date", endDateBuf, sizeof(endDateBuf));
-            
-            ImGui::TextDisabled("Формат: ГГГГ-ММ-ДД");
+            ImGui::Text("Выберите период:");
             ImGui::Spacing();
             
-            if (ImGui::Button("Применить", ImVec2(120, 0))) {
+            // Поле для даты начала
+            ImGui::AlignTextToFramePadding(); 
+            ImGui::Text("Дата начала:");
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(150);
+            ImGui::InputText("##start_date", startDateBuf, sizeof(startDateBuf));
+            
+            // Подсказка формата
+            if (ImGui::IsItemHovered()) {
+                ImGui::BeginTooltip();
+                ImGui::Text("Формат: ГГГГ-ММ-ДД (например: 2024-01-15)");
+                ImGui::EndTooltip();
+            }
+            
+            ImGui::Spacing();
+            
+            // Поле для даты окончания
+            ImGui::AlignTextToFramePadding();
+            ImGui::Text("Дата окончания:");
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(150);
+            ImGui::InputText("##end_date", endDateBuf, sizeof(endDateBuf));
+            
+            if (ImGui::IsItemHovered()) {
+                ImGui::BeginTooltip();
+                ImGui::Text("Формат: ГГГГ-ММ-ДД (например: 2024-06-01)");
+                ImGui::EndTooltip();
+            }
+            
+            ImGui::Spacing();
+            ImGui::Separator();
+            ImGui::Spacing();
+            
+            // Быстрые кнопки
+            if (ImGui::Button("Сегодня", ImVec2(90, 30))) {
+                auto now = std::chrono::system_clock::now();
+                std::string today = timePointToString(now);
+                strcpy(startDateBuf, today.c_str());
+                strcpy(endDateBuf, today.c_str());
+            }
+            ImGui::SameLine();
+            
+            if (ImGui::Button("Эта неделя", ImVec2(100, 30))) {
+                auto now = std::chrono::system_clock::now();
+                auto weekStart = now - std::chrono::hours(24 * 7);
+                std::string startStr = timePointToString(weekStart);
+                std::string endStr = timePointToString(now);
+                strcpy(startDateBuf, startStr.c_str());
+                strcpy(endDateBuf, endStr.c_str());
+            }
+            ImGui::SameLine();
+            
+            if (ImGui::Button("Этот месяц", ImVec2(100, 30))) {
+                auto now = std::chrono::system_clock::now();
+                auto monthStart = now - std::chrono::hours(24 * 30);
+                std::string startStr = timePointToString(monthStart);
+                std::string endStr = timePointToString(now);
+                strcpy(startDateBuf, startStr.c_str());
+                strcpy(endDateBuf, endStr.c_str());
+            }
+            
+            ImGui::Spacing();
+            ImGui::Separator();
+            ImGui::Spacing();
+            
+            // Кнопки действий
+            if (ImGui::Button("Применить", ImVec2(120, 30))) {
                 try {
                     m_customRange.start = stringToTimePoint(startDateBuf);
                     m_customRange.end = getEndOfDay(stringToTimePoint(endDateBuf));
-                    m_customRange.active = true;
-                    m_currentFilter = FILTER_CUSTOM_RANGE;
-                    m_showDatePicker = false;
-                    initialized = false;
-                    ImGui::CloseCurrentPopup();
+                    
+                    // Проверяем, что дата начала не больше даты окончания
+                    if (m_customRange.start <= m_customRange.end) {
+                        m_customRange.active = true;
+                        m_currentFilter = FILTER_CUSTOM_RANGE;
+                        m_showDatePicker = false;
+                        initialized = false;
+                    } else {
+                        ImGui::OpenPopup("Ошибка дат");
+                    }
                 } catch (...) {
-                    ImGui::TextColored(ImVec4(1, 0, 0, 1), "Ошибка формата даты!");
+                    ImGui::OpenPopup("Ошибка формата");
                 }
             }
             ImGui::SameLine();
-            if (ImGui::Button("Отмена", ImVec2(120, 0))) {
+            
+            if (ImGui::Button("Отмена", ImVec2(120, 30))) {
                 m_showDatePicker = false;
-                if (!m_customRange.active) {
-                    m_currentFilter = FILTER_ALL_TIME;
-                }
                 initialized = false;
-                ImGui::CloseCurrentPopup();
             }
             
-            ImGui::EndPopup();
+            // Обработка ошибок
+            if (ImGui::BeginPopupModal("Ошибка дат", NULL, ImGuiWindowFlags_AlwaysAutoResize)) {
+                ImGui::Text("Дата начала не может быть больше даты окончания!");
+                if (ImGui::Button("OK", ImVec2(80, 0))) {
+                    ImGui::CloseCurrentPopup();
+                }
+                ImGui::EndPopup();
+            }
+            
+            if (ImGui::BeginPopupModal("Ошибка формата", NULL, ImGuiWindowFlags_AlwaysAutoResize)) {
+                ImGui::Text("Неверный формат даты!");
+                ImGui::Text("Используйте формат: ГГГГ-ММ-ДД");
+                if (ImGui::Button("OK", ImVec2(80, 0))) {
+                    ImGui::CloseCurrentPopup();
+                }
+                ImGui::EndPopup();
+            }
+            
+            ImGui::End();
         }
     }
     
@@ -329,26 +456,54 @@ void GUITransaction::renderMainUI() {
     if (ImGui::Begin("Калькулятор Машин", nullptr, ImGuiWindowFlags_NoCollapse)) {
 
         // Кнопки Save и Load в интерфейсе
+        if (!m_current_file_path.empty()) {
+            ImGui::TextDisabled("Текущий файл: %s", m_current_file_path.c_str());
+        } else {
+            ImGui::TextDisabled("Новый файл (не сохранен)");
+        }
+        
+        ImGui::Spacing();
+        
+        // Кнопки Save и Load в интерфейсе
         ImGui::BeginGroup();
         
-        // Кнопка Save
+        // Кнопка Save (Сохранить в текущий файл)
         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.2f, 0.6f, 0.2f, 1.0f));
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.3f, 0.7f, 0.3f, 1.0f));
         if (ImGui::Button("Сохранить", ImVec2(120, 35))) {
-            saveToJson(get_save_path());
+            if (m_is_new_file || m_current_file_path.empty()) {
+                // Если это новый файл, запрашиваем путь
+                std::string new_path = get_save_path();
+                if (!new_path.empty()) {
+                    m_current_file_path = new_path;
+                    m_is_new_file = false;
+                    saveToJson(m_current_file_path);
+                    opened_file = m_current_file_path;
+                }
+            } else {
+                // Сохраняем в существующий файл
+                saveToJson(m_current_file_path);
+            }
+            updateWindowTitle();
             m_unsavedChanges = false;
         }
         ImGui::PopStyleColor(2);
         
         ImGui::SameLine();
 
-        // Save as
-
+        // Кнопка Save as (Сохранить как)
         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.2f, 0.6f, 0.2f, 1.0f));
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.3f, 0.7f, 0.3f, 1.0f));
         if (ImGui::Button("Сохранить как...", ImVec2(120, 35))) {
-            saveToJson(get_save_path());
-            m_unsavedChanges = false;
+            std::string new_path = get_save_path();
+            if (!new_path.empty()) {
+                m_current_file_path = new_path;
+                m_is_new_file = false;
+                saveToJson(m_current_file_path);
+                opened_file = m_current_file_path;
+                m_unsavedChanges = false;
+                updateWindowTitle();
+            }
         }
         ImGui::PopStyleColor(2);
         
@@ -359,8 +514,13 @@ void GUITransaction::renderMainUI() {
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.5f, 0.5f, 0.9f, 1.0f));
         if (ImGui::Button("Загрузить", ImVec2(120, 35))) {
             opened_file = get_load_path();
-            loadFromJson(opened_file);
-            m_unsavedChanges = false;
+            if (!opened_file.empty()) {
+                loadFromJson(opened_file);
+                m_current_file_path = opened_file;
+                m_is_new_file = false;
+                m_unsavedChanges = false;
+                updateWindowTitle();
+            }
         }
         ImGui::PopStyleColor(2);
         
@@ -381,7 +541,6 @@ void GUITransaction::renderMainUI() {
 
 
 void GUITransaction::showExitDialog() {
-        
     ImVec2 center = ImGui::GetMainViewport()->GetCenter();
     ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
 
@@ -392,18 +551,29 @@ void GUITransaction::showExitDialog() {
         ImGui::Text("У вас есть несохранённые изменения.");
         ImGui::Text("Сохранить перед выходом?");
     
-        if (ImGui::Button("Сохранить", ImVec2(120, 0))) {
-            saveToJson(get_save_path());
-            glfwSetWindowShouldClose(m_window, true);
-            m_showExitDialog = false;
-            ImGui::CloseCurrentPopup();
+    if (ImGui::Button("Сохранить", ImVec2(120, 0))) {
+        if (m_is_new_file || m_current_file_path.empty()) {
+            std::string new_path = get_save_path();
+        if (!new_path.empty()) {
+            m_current_file_path = new_path;
+            m_is_new_file = false;
+            saveToJson(m_current_file_path);
+            opened_file = m_current_file_path;
         }
-        ImGui::SameLine();
-        if (ImGui::Button("Не сохранять", ImVec2(120, 0))) {
-            glfwSetWindowShouldClose(m_window, true);
-            m_showExitDialog = false;
-            ImGui::CloseCurrentPopup();
-        }
+} else {
+    saveToJson(m_current_file_path);
+}
+            // updateWindowTitle() вызовется внутри saveToJson()
+        glfwSetWindowShouldClose(m_window, true);
+        m_showExitDialog = false;
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Не сохранять", ImVec2(120, 0))) {
+        glfwSetWindowShouldClose(m_window, true);
+        m_showExitDialog = false;
+        ImGui::CloseCurrentPopup();
+    }
         ImGui::SameLine();
         if (ImGui::Button("Отмена", ImVec2(120, 0))) {
             m_showExitDialog = false;
@@ -499,7 +669,6 @@ void GUITransaction::renderAddTransaction() {
    
     ImGui::Columns(2, "InputColumns", false);
     ImGui::SetColumnWidth(0, 600);
-
     ImGui::PushItemWidth(100);
     ImGui::InputFloat("##amount", &inputAmount, 0, 0, "%.0f");
     //inputFloatPlaceholder("##amount", "0", &inputAmount);
@@ -515,6 +684,7 @@ void GUITransaction::renderAddTransaction() {
             m_manager.add_transaction(inputAmount, true, inputComment);
             std::cout << "Transaction added!" << std::endl; // for test
             m_unsavedChanges = true;
+            updateWindowTitle();
             inputAmount = 0.0f;
             inputComment[0] = '\0';
         }
@@ -527,6 +697,7 @@ void GUITransaction::renderAddTransaction() {
         if (inputAmount != 0) {
             m_manager.add_transaction(inputAmount, false, inputComment);
             m_unsavedChanges = true;
+            updateWindowTitle();
             inputAmount = 0.0f;
             inputComment[0] = '\0';
         }
@@ -586,9 +757,11 @@ void GUITransaction::renderAddTransaction() {
             ImVec4 color = t.get_type() ? ImVec4(0.4f, 0.8f, 0.4f, 1.0f) : ImVec4(0.8f, 0.4f, 0.4f, 1.0f);
             
             ImVec2 p = ImGui::GetCursorScreenPos();
-            ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(p.x, p.y + 2), ImVec2(p.x + 3, p.y + 25), ImGui::ColorConvertFloat4ToU32(color), 10.0f);
+            // Transaction colour
+            ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(p.x, p.y + 8), ImVec2(p.x + 3, p.y + 25), ImGui::ColorConvertFloat4ToU32(color), 10.0f);
             
             ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 10);
+            ImGui::AlignTextToFramePadding();
             ImGui::Text(t.get_type() ? "$ %.0f" : "$ %.0f", t.get_amount());
 
             ImGui::TableSetColumnIndex(1);
@@ -602,6 +775,7 @@ void GUITransaction::renderAddTransaction() {
             if (ImGui::Button(btnId.c_str())) {
                 try {
                     m_manager.remove(t.get_ID());
+                    updateWindowTitle();
                     m_unsavedChanges = true;
                 } catch (...) {
                 }
@@ -625,7 +799,8 @@ void GUITransaction::saveToJson(const std::string& file) {
     std::ofstream out(file);
     if (out.is_open()) {
         out << j.dump(4);
-        m_unsavedChanges = false; 
+        m_unsavedChanges = false;
+        updateWindowTitle(); 
     }
 }
 
@@ -642,6 +817,9 @@ void GUITransaction::loadFromJson(const std::string& file) {
             m_manager.add_transaction(t);
         }
         m_unsavedChanges = false;
+        m_current_file_path = file;  // Сохраняем путь к загруженному файлу
+        m_is_new_file = false;
+        updateWindowTitle();
     }
 }
 

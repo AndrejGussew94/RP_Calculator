@@ -37,6 +37,8 @@ private:
     void initImGui();
     void shutdown();
 
+    void updateWindowTitle();
+
     // Frame lifecycle
     void beginFrame();
     void endFrame();
@@ -82,7 +84,8 @@ private:
     float m_inputAmount = 0.0f;
     bool m_inputType = true; // true = income
     char m_inputComment[256] = "";
-
+    
+    bool m_is_new_file = true;
     bool m_unsavedChanges = false;   
     bool m_showExitDialog = false;   
     void showExitDialog(); 
@@ -100,6 +103,7 @@ private:
 
     const std::string get_save_path();
     const std::string get_load_path();
+    std::string m_current_file_path;
 
     
 };
